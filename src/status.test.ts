@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { statusLine, type Message, type Outcome } from "./status"
+import { statusLine, waitingLine, type Message, type Outcome } from "./status"
 
 // bunfig.toml preloads TZ=Europe/Stockholm, so local times below are CET (UTC+1) in December.
 const today = "2026-12-07"
@@ -8,6 +8,12 @@ const at = (local: string, day = today) => new Date(`${day}T${local}+01:00`).get
 
 const user = (local: string, day?: string): Message => ({ type: "user", time: { created: at(local, day) } })
 const assistant = (local: string): Message => ({ type: "assistant", time: { created: at(local) } })
+// An assistant message that made one tool call, which started running at `ran`.
+const toolCall = (id: string, local: string, ran: string, day?: string): Message => ({
+  type: "assistant",
+  time: { created: at(local, day) },
+  content: [{ type: "tool", id, time: { created: at(local, day), ran: at(ran, day) } }],
+})
 const idle = (local: string, outcome: Outcome = "succeeded", day?: string): Message => ({
   type: "idle",
   outcome,
@@ -151,5 +157,68 @@ describe("statusLine", () => {
       expect(statusLine(snapshot, at("23:59:59", yesterday))).toBe("done 23:52:00 · 2m00s · idle 7m")
       expect(statusLine(snapshot, at("00:00:00"))).toBe("done Dec 6 23:52:00 · 2m00s · idle 8m")
     })
+  })
+
+  describe("waiting mid-turn", () => {
+    test("a pending permission request shows when the agent started waiting and for how long", () => {
+      const messages = [user("14:00:03"), toolCall("call-1", "14:01:10", "14:01:12")]
+      const pending = [{ toolCallID: "call-1" }]
+      expect(statusLine({ messages, pending }, at("14:45:12"))).toBe("started 14:00:03 · waiting since 14:01:12 · 44m")
+    })
+
+    test("a pending question counts from the turn's latest tool call", () => {
+      const messages = [user("14:00:03"), toolCall("call-1", "14:00:10", "14:00:11"), toolCall("call-2", "14:01:10", "14:01:12")]
+      const pending = [{}]
+      expect(statusLine({ messages, pending }, at("14:01:54"))).toBe("started 14:00:03 · waiting since 14:01:12 · 42s")
+    })
+
+    test("a pending question ignores tool calls from earlier turns", () => {
+      const messages = [user("09:00:00"), toolCall("call-0", "09:00:10", "09:00:11"), idle("09:01:00"), user("14:00:03")]
+      expect(statusLine({ messages, pending: [{}] }, at("14:00:45"))).toBe("started 14:00:03 · 42s")
+    })
+
+    test("a permission request whose tool call is not stored yet shows the running format", () => {
+      const messages = [user("14:00:03"), assistant("14:00:04")]
+      const pending = [{ toolCallID: "call-1" }]
+      expect(statusLine({ messages, pending }, at("14:00:45"))).toBe("started 14:00:03 · 42s")
+    })
+
+    test("once the request is answered the line returns to the running format", () => {
+      const messages = [user("14:00:03"), toolCall("call-1", "14:01:10", "14:01:12")]
+      expect(statusLine({ messages, pending: [] }, at("14:45:12"))).toBe("started 14:00:03 · 45m09s")
+    })
+
+    test("once the turn ends the line shows done", () => {
+      const messages = [user("14:00:03"), toolCall("call-1", "14:01:10", "14:01:12"), idle("14:46:00")]
+      const pending = [{ toolCallID: "call-1" }]
+      expect(statusLine({ messages, pending }, at("14:46:00"))).toBe("done 14:46:00 · 45m57s · idle 0s")
+    })
+
+    test("a waiting-since time yesterday includes the date", () => {
+      const messages = [user("23:58:00", yesterday), toolCall("call-1", "23:58:30", "23:59:00", yesterday)]
+      const pending = [{ toolCallID: "call-1" }]
+      expect(statusLine({ messages, pending }, at("01:11:00"))).toBe(
+        "started Dec 6 23:58:00 · waiting since Dec 6 23:59:00 · 1h12m",
+      )
+    })
+  })
+})
+
+describe("waitingLine", () => {
+  test("is the status line while the turn is waiting", () => {
+    const messages = [user("14:00:03"), toolCall("call-1", "14:01:10", "14:01:12")]
+    const pending = [{ toolCallID: "call-1" }]
+    expect(waitingLine({ messages, pending }, at("14:45:12"))).toBe("started 14:00:03 · waiting since 14:01:12 · 44m")
+  })
+
+  test("is nothing while the turn is running without waiting", () => {
+    const messages = [user("14:00:03"), toolCall("call-1", "14:01:10", "14:01:12")]
+    expect(waitingLine({ messages, pending: [] }, at("14:45:12"))).toBeUndefined()
+  })
+
+  test("is nothing once the turn has ended, even if a request is still listed", () => {
+    const messages = [user("14:00:03"), toolCall("call-1", "14:01:10", "14:01:12"), idle("14:46:00")]
+    const pending = [{ toolCallID: "call-1" }]
+    expect(waitingLine({ messages, pending }, at("14:46:00"))).toBeUndefined()
   })
 })

@@ -10,3 +10,5 @@ We show the latest finish time, turn duration and a live idle time in the TUI's 
 ## Consequences
 
 Only the latest turn of the open session is visible at a glance. Times of earlier turns are still available in opencode's own timeline dialog.
+
+While a turn is waiting on the user, opencode replaces the composer and its footer with the permission or question dialog, which hides the status line. During that time the same line is also shown in the `session.composer.top` slot, just above the dialog. It is shown there only while something is pending, so the normal view keeps a single line.
