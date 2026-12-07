@@ -19,7 +19,7 @@ export function statusLine(snapshot: Snapshot, now: number): string | undefined 
   // A prompt after the latest finish means a new turn is in progress.
   const runningStartTime = startTime(messages, finishIndex, messages.length)
   if (runningStartTime !== undefined) {
-    return `started ${clockTime(runningStartTime)} · ${turnDuration(now - runningStartTime)}`
+    return `started ${displayTime(runningStartTime, now)} · ${turnDuration(now - runningStartTime)}`
   }
   if (finishIndex === -1) return undefined
   const previousFinishIndex = messages.findLastIndex(
@@ -29,7 +29,7 @@ export function statusLine(snapshot: Snapshot, now: number): string | undefined 
   if (finishedStartTime === undefined) return undefined
   const finish = messages[finishIndex]!
   const finishTime = finish.time.created
-  return `${outcomeLabel[finish.outcome ?? "succeeded"]} ${clockTime(finishTime)} · ${turnDuration(finishTime - finishedStartTime)} · idle ${idleTime(now - finishTime)}`
+  return `${outcomeLabel[finish.outcome ?? "succeeded"]} ${displayTime(finishTime, now)} · ${turnDuration(finishTime - finishedStartTime)} · idle ${idleTime(now - finishTime)}`
 }
 
 const outcomeLabel: Record<Outcome, string> = { succeeded: "done", failed: "failed", interrupted: "interrupted" }
@@ -44,9 +44,15 @@ function startTime(messages: readonly Message[], afterIndex: number, beforeIndex
 
 const pad = (value: number) => String(value).padStart(2, "0")
 
-function clockTime(time: number) {
+// Fixed English names, so the line looks the same whatever the user's locale.
+const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+// A time of day, prefixed with a short date when it is not today.
+function displayTime(time: number, now: number) {
   const date = new Date(time)
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+  if (date.toDateString() === new Date(now).toDateString()) return clock
+  return `${months[date.getMonth()]} ${date.getDate()} ${clock}`
 }
 
 function turnDuration(ms: number) {

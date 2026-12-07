@@ -2,11 +2,17 @@ import { describe, expect, test } from "bun:test"
 import { statusLine, type Message, type Outcome } from "./status"
 
 // bunfig.toml preloads TZ=Europe/Stockholm, so local times below are CET (UTC+1) in December.
-const at = (local: string) => new Date(`2026-12-07T${local}+01:00`).getTime()
+const today = "2026-12-07"
+const yesterday = "2026-12-06"
+const at = (local: string, day = today) => new Date(`${day}T${local}+01:00`).getTime()
 
-const user = (local: string): Message => ({ type: "user", time: { created: at(local) } })
+const user = (local: string, day?: string): Message => ({ type: "user", time: { created: at(local, day) } })
 const assistant = (local: string): Message => ({ type: "assistant", time: { created: at(local) } })
-const idle = (local: string, outcome: Outcome = "succeeded"): Message => ({ type: "idle", outcome, time: { created: at(local) } })
+const idle = (local: string, outcome: Outcome = "succeeded", day?: string): Message => ({
+  type: "idle",
+  outcome,
+  time: { created: at(local, day) },
+})
 
 describe("statusLine", () => {
   test("a brand-new session with no turns shows nothing", () => {
@@ -49,17 +55,17 @@ describe("statusLine", () => {
     const day = 24 * hour
 
     test.each([
-      [0, "0s"],
-      [59 * second, "59s"],
-      [60 * second, "1m"],
-      [59 * minute + 59 * second, "59m"],
-      [hour, "1h0m"],
-      [hour + 12 * minute, "1h12m"],
-      [23 * hour + 59 * minute + 59 * second, "23h59m"],
-      [day, "1d0h"],
-      [2 * day + 3 * hour + 59 * minute, "2d3h"],
-    ])("%p ms after the finish time reads %p", (elapsed, expected) => {
-      expect(statusLine({ messages }, finish + elapsed)).toBe(`done 14:00:10 · 10s · idle ${expected}`)
+      [0, "14:00:10", "0s"],
+      [59 * second, "14:00:10", "59s"],
+      [60 * second, "14:00:10", "1m"],
+      [59 * minute + 59 * second, "14:00:10", "59m"],
+      [hour, "14:00:10", "1h0m"],
+      [hour + 12 * minute, "14:00:10", "1h12m"],
+      [23 * hour + 59 * minute + 59 * second, "Dec 7 14:00:10", "23h59m"],
+      [day, "Dec 7 14:00:10", "1d0h"],
+      [2 * day + 3 * hour + 59 * minute, "Dec 7 14:00:10", "2d3h"],
+    ])("%p ms after the finish time shows %p and reads %p", (elapsed, shownFinish, expected) => {
+      expect(statusLine({ messages }, finish + elapsed)).toBe(`done ${shownFinish} · 10s · idle ${expected}`)
     })
   })
 
@@ -116,6 +122,34 @@ describe("statusLine", () => {
     ])("at %s the turn duration so far reads %s", (now, expected) => {
       const messages = [user("14:00:03"), assistant("14:00:04")]
       expect(statusLine({ messages }, at(now))).toBe(`started 14:00:03 · ${expected}`)
+    })
+  })
+
+  describe("times not today", () => {
+    test("a finish time yesterday includes the date", () => {
+      const messages = [
+        user("13:59:58", yesterday),
+        idle("14:02:11", "succeeded", yesterday),
+      ]
+      expect(statusLine({ messages }, at("09:00:00"))).toBe("done Dec 6 14:02:11 · 2m13s · idle 18h57m")
+    })
+
+    test("a start time yesterday includes the date", () => {
+      const messages = [user("23:58:00", yesterday)]
+      expect(statusLine({ messages }, at("00:01:00"))).toBe("started Dec 6 23:58:00 · 3m00s")
+    })
+
+    test("passing midnight adds the date to a running turn's start time", () => {
+      const snapshot = { messages: [user("23:58:00", yesterday)] }
+      expect(statusLine(snapshot, at("23:59:59", yesterday))).toBe("started 23:58:00 · 1m59s")
+      expect(statusLine(snapshot, at("00:00:00"))).toBe("started Dec 6 23:58:00 · 2m00s")
+    })
+
+    test("passing midnight adds the date without a new snapshot", () => {
+      const messages = [user("23:50:00", yesterday), idle("23:52:00", "succeeded", yesterday)]
+      const snapshot = { messages }
+      expect(statusLine(snapshot, at("23:59:59", yesterday))).toBe("done 23:52:00 · 2m00s · idle 7m")
+      expect(statusLine(snapshot, at("00:00:00"))).toBe("done Dec 6 23:52:00 · 2m00s · idle 8m")
     })
   })
 })
