@@ -1,0 +1,33 @@
+{
+  "name": "opencode-timestamp",
+  "version": "0.1.0",
+  "description": "opencode TUI plugin that shows when the agent last handed control back to you, and how long it has been idle since",
+  "type": "module",
+  "license": "MIT",
+  "keywords": ["opencode", "opencode-plugin", "tui"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/magnusheino/opencode-timestamp.git"
+  },
+  "exports": {
+    "./tui": "./src/tui.tsx"
+  },
+  "files": ["src", "!src/**/*.test.ts"],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": ">=2.4.0",
+    "@opentui/solid": ">=0.8.0",
+    "solid-js": ">=1.9.0"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "^2.4.5",
+    "@opentui/core": "0.9.13",
+    "@opentui/solid": "0.9.13",
+    "@types/bun": "^1.4.5",
+    "solid-js": "1.9.17",
+    "typescript": "5"
+  }
+}

@@ -1,0 +1,81 @@
+import { describe, expect, test } from "bun:test"
+import { statusLine, type Message } from "./status"
+
+// bunfig.toml preloads TZ=Europe/Stockholm, so local times below are CET (UTC+1) in December.
+const at = (local: string) => new Date(`2026-12-07T${local}+01:00`).getTime()
+
+const user = (local: string): Message => ({ type: "user", time: { created: at(local) } })
+const assistant = (local: string): Message => ({ type: "assistant", time: { created: at(local) } })
+const idle = (local: string): Message => ({ type: "idle", time: { created: at(local) } })
+
+describe("statusLine", () => {
+  test("a brand-new session with no turns shows nothing", () => {
+    expect(statusLine({ messages: [] }, at("14:00:00"))).toBeUndefined()
+  })
+
+  test("after a successful turn shows finish time, turn duration and idle time", () => {
+    const messages = [user("13:59:58"), assistant("13:59:59"), idle("14:02:11")]
+    expect(statusLine({ messages }, at("14:40:11"))).toBe("done 14:02:11 · 2m13s · idle 38m")
+  })
+
+  test("only the latest turn counts", () => {
+    const messages = [
+      user("09:00:00"),
+      assistant("09:00:01"),
+      idle("09:30:00"),
+      user("14:00:00"),
+      assistant("14:00:01"),
+      idle("14:00:42"),
+    ]
+    expect(statusLine({ messages }, at("14:01:00"))).toBe("done 14:00:42 · 42s · idle 18s")
+  })
+
+  describe("idle time", () => {
+    const messages = [user("14:00:00"), idle("14:00:10")]
+    const finish = at("14:00:10")
+    const second = 1000
+    const minute = 60 * second
+    const hour = 60 * minute
+    const day = 24 * hour
+
+    test.each([
+      [0, "0s"],
+      [59 * second, "59s"],
+      [60 * second, "1m"],
+      [59 * minute + 59 * second, "59m"],
+      [hour, "1h0m"],
+      [hour + 12 * minute, "1h12m"],
+      [23 * hour + 59 * minute + 59 * second, "23h59m"],
+      [day, "1d0h"],
+      [2 * day + 3 * hour + 59 * minute, "2d3h"],
+    ])("%p ms after the finish time reads %p", (elapsed, expected) => {
+      expect(statusLine({ messages }, finish + elapsed)).toBe(`done 14:00:10 · 10s · idle ${expected}`)
+    })
+  })
+
+  describe("turn duration", () => {
+    test.each([
+      ["13:00:00", "13:00:00", "0s"],
+      ["13:00:00", "13:00:59", "59s"],
+      ["13:00:00", "13:01:00", "1m00s"],
+      ["13:00:00", "13:02:13", "2m13s"],
+      ["13:00:00", "13:59:59", "59m59s"],
+      ["13:00:00", "14:00:00", "1h00m00s"],
+      ["13:00:00", "14:03:12", "1h03m12s"],
+      ["09:00:00", "21:05:09", "12h05m09s"],
+    ])("from a prompt at %s to a finish at %s reads %s", (start, finish, expected) => {
+      const messages = [user(start), assistant(start), idle(finish)]
+      expect(statusLine({ messages }, at(finish))).toBe(`done ${finish} · ${expected} · idle 0s`)
+    })
+  })
+
+  test("a turn with several prompts spans from the first prompt", () => {
+    const messages = [user("14:00:00"), assistant("14:00:01"), user("14:00:30"), assistant("14:00:31"), idle("14:01:05")]
+    expect(statusLine({ messages }, at("14:01:05"))).toBe("done 14:01:05 · 1m05s · idle 0s")
+  })
+
+  test("a new prompt hides the previous turn's line", () => {
+    const messages = [user("14:00:00"), assistant("14:00:01"), idle("14:01:05"), user("14:05:00")]
+    expect(statusLine({ messages }, at("14:05:01"))).toBeUndefined()
+  })
+})
