@@ -11,19 +11,27 @@ export function statusLine(snapshot: Snapshot, now: number): string | undefined 
   const { messages } = snapshot
   // opencode appends an "idle" message at the instant a turn ends.
   const finishIndex = messages.findLastIndex((message) => message.type === "idle")
-  if (finishIndex === -1) return undefined
   // A prompt after the latest finish means a new turn is in progress.
-  if (messages.findLastIndex((message) => message.type === "user") > finishIndex) return undefined
+  const runningStartTime = startTime(messages, finishIndex, messages.length)
+  if (runningStartTime !== undefined) {
+    return `started ${clockTime(runningStartTime)} · ${turnDuration(now - runningStartTime)}`
+  }
+  if (finishIndex === -1) return undefined
   const previousFinishIndex = messages.findLastIndex(
     (message, index) => index < finishIndex && message.type === "idle",
   )
-  const promptIndex = messages.findIndex(
-    (message, index) => index > previousFinishIndex && index < finishIndex && message.type === "user",
-  )
-  if (promptIndex === -1) return undefined
+  const finishedStartTime = startTime(messages, previousFinishIndex, finishIndex)
+  if (finishedStartTime === undefined) return undefined
   const finishTime = messages[finishIndex]!.time.created
-  const duration = finishTime - messages[promptIndex]!.time.created
-  return `done ${clockTime(finishTime)} · ${turnDuration(duration)} · idle ${idleTime(now - finishTime)}`
+  return `done ${clockTime(finishTime)} · ${turnDuration(finishTime - finishedStartTime)} · idle ${idleTime(now - finishTime)}`
+}
+
+// A turn starts at its first prompt; later prompts in the same turn do not restart it.
+function startTime(messages: readonly Message[], afterIndex: number, beforeIndex: number) {
+  const index = messages.findIndex(
+    (message, index) => index > afterIndex && index < beforeIndex && message.type === "user",
+  )
+  return index === -1 ? undefined : messages[index]!.time.created
 }
 
 const pad = (value: number) => String(value).padStart(2, "0")

@@ -8,6 +8,10 @@ An opencode plugin that shows when the agent last produced output for the user, 
 Everything the agent does from the moment the user sends a prompt until the agent hands control back, whether it succeeded, failed or was interrupted.
 _Avoid_: Run, execution, response
 
+**Start time**:
+The wall-clock time at which a turn started, when the user sent its first prompt.
+_Avoid_: Begin time, created
+
 **Finish time**:
 The wall-clock time at which a turn ended.
 _Avoid_: Timestamp (too vague), completed

@@ -74,8 +74,38 @@ describe("statusLine", () => {
     expect(statusLine({ messages }, at("14:01:05"))).toBe("done 14:01:05 · 1m05s · idle 0s")
   })
 
-  test("a new prompt hides the previous turn's line", () => {
-    const messages = [user("14:00:00"), assistant("14:00:01"), idle("14:01:05"), user("14:05:00")]
-    expect(statusLine({ messages }, at("14:05:01"))).toBeUndefined()
+  describe("running turn", () => {
+    test("shows the start time and the turn duration so far", () => {
+      const messages = [user("14:00:00"), assistant("14:00:01"), idle("14:01:05"), user("14:05:00"), assistant("14:05:01")]
+      expect(statusLine({ messages }, at("14:06:02"))).toBe("started 14:05:00 · 1m02s")
+    })
+
+    test("switches to done when the turn ends", () => {
+      const running = [user("14:00:03"), assistant("14:00:04")]
+      expect(statusLine({ messages: running }, at("14:00:20"))).toBe("started 14:00:03 · 17s")
+      const finished = [...running, idle("14:00:21")]
+      expect(statusLine({ messages: finished }, at("14:00:21"))).toBe("done 14:00:21 · 18s · idle 0s")
+    })
+
+    test("the first turn of a session is shown as running", () => {
+      const messages = [user("14:00:03")]
+      expect(statusLine({ messages }, at("14:00:03"))).toBe("started 14:00:03 · 0s")
+    })
+
+    test("a running turn with several prompts counts from the first prompt", () => {
+      const messages = [idle("13:00:00"), user("14:00:03"), assistant("14:00:04"), user("14:00:30")]
+      expect(statusLine({ messages }, at("14:01:05"))).toBe("started 14:00:03 · 1m02s")
+    })
+
+    test.each([
+      ["14:00:59", "56s"],
+      ["14:01:03", "1m00s"],
+      ["15:00:02", "59m59s"],
+      ["15:00:03", "1h00m00s"],
+      ["15:03:15", "1h03m12s"],
+    ])("at %s the turn duration so far reads %s", (now, expected) => {
+      const messages = [user("14:00:03"), assistant("14:00:04")]
+      expect(statusLine({ messages }, at(now))).toBe(`started 14:00:03 · ${expected}`)
+    })
   })
 })
