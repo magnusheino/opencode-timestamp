@@ -1,5 +1,10 @@
+// How a turn ended, as opencode stores it on the "idle" message.
+export type Outcome = "succeeded" | "failed" | "interrupted"
+
 export interface Message {
   readonly type: string
+  // Only "idle" messages carry an outcome.
+  readonly outcome?: Outcome
   readonly time: { readonly created: number }
 }
 
@@ -22,9 +27,12 @@ export function statusLine(snapshot: Snapshot, now: number): string | undefined 
   )
   const finishedStartTime = startTime(messages, previousFinishIndex, finishIndex)
   if (finishedStartTime === undefined) return undefined
-  const finishTime = messages[finishIndex]!.time.created
-  return `done ${clockTime(finishTime)} · ${turnDuration(finishTime - finishedStartTime)} · idle ${idleTime(now - finishTime)}`
+  const finish = messages[finishIndex]!
+  const finishTime = finish.time.created
+  return `${outcomeLabel[finish.outcome ?? "succeeded"]} ${clockTime(finishTime)} · ${turnDuration(finishTime - finishedStartTime)} · idle ${idleTime(now - finishTime)}`
 }
+
+const outcomeLabel: Record<Outcome, string> = { succeeded: "done", failed: "failed", interrupted: "interrupted" }
 
 // A turn starts at its first prompt; later prompts in the same turn do not restart it.
 function startTime(messages: readonly Message[], afterIndex: number, beforeIndex: number) {

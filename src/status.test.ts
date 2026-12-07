@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { statusLine, type Message } from "./status"
+import { statusLine, type Message, type Outcome } from "./status"
 
 // bunfig.toml preloads TZ=Europe/Stockholm, so local times below are CET (UTC+1) in December.
 const at = (local: string) => new Date(`2026-12-07T${local}+01:00`).getTime()
 
 const user = (local: string): Message => ({ type: "user", time: { created: at(local) } })
 const assistant = (local: string): Message => ({ type: "assistant", time: { created: at(local) } })
-const idle = (local: string): Message => ({ type: "idle", time: { created: at(local) } })
+const idle = (local: string, outcome: Outcome = "succeeded"): Message => ({ type: "idle", outcome, time: { created: at(local) } })
 
 describe("statusLine", () => {
   test("a brand-new session with no turns shows nothing", () => {
@@ -16,6 +16,16 @@ describe("statusLine", () => {
   test("after a successful turn shows finish time, turn duration and idle time", () => {
     const messages = [user("13:59:58"), assistant("13:59:59"), idle("14:02:11")]
     expect(statusLine({ messages }, at("14:40:11"))).toBe("done 14:02:11 · 2m13s · idle 38m")
+  })
+
+  test("an interrupted turn says it was interrupted", () => {
+    const messages = [user("13:59:58"), assistant("13:59:59"), idle("14:02:11", "interrupted")]
+    expect(statusLine({ messages }, at("14:40:11"))).toBe("interrupted 14:02:11 · 2m13s · idle 38m")
+  })
+
+  test("a failed turn says it failed", () => {
+    const messages = [user("13:59:58"), assistant("13:59:59"), idle("14:02:11", "failed")]
+    expect(statusLine({ messages }, at("14:40:11"))).toBe("failed 14:02:11 · 2m13s · idle 38m")
   })
 
   test("only the latest turn counts", () => {
